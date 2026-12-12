@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Portal Internal • Kabinet Vyakta Karya</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- Halaman Login -->
+  <section id="login-view" class="login-wrapper">
+    <div class="login-card">
+      <h1>KABINET VYAKTA KARYA</h1>
+      <p class="subtitle">Portal Internal Pengurus • BPH • KAPM • KPSDM • Medinfo</p>
+
+      <form id="login-form">
+        <label for="login-nim">NIM (Nomor Induk Mahasiswa)</label>
+        <input id="login-nim" type="text" placeholder="Masukkan NIM Anda" required />
+
+        <label for="login-password">Kata Sandi</label>
+        <input id="login-password" type="password" placeholder="Masukkan kata sandi" required />
+
+        <button type="submit" class="btn-navy full-width">Masuk</button>
+      </form>
+      <p id="login-status" class="helper-text" aria-live="polite"></p>
+    </div>
+  </section>
+
+  <!-- Portal Utama Setelah Login -->
+  <div id="portal-shell" class="portal-shell hidden">
+    <header class="topbar">
+      <div class="brand-block">
+        <span class="brand-title">KABINET VYAKTA KARYA</span>
+        <span class="brand-tagline">Manifestasi Kreativitas, Wujud Nyata Karya</span>
+      </div>
+
+      <button id="menu-toggle" class="menu-toggle" aria-label="Buka menu">☰</button>
+
+      <nav id="main-nav" class="main-nav">
+        <button class="nav-link active" data-page="dashboard">Dashboard</button>
+        <button class="nav-link" data-page="presensi">Presensi &amp; Rapat</button>
+        <button class="nav-link" data-page="arsip">Arsip &amp; LPJ</button>
+        <button class="nav-link" data-page="tugas">Tugas Divisi</button>
+        <button class="nav-link" data-page="ludo">Game Ludo</button>
+        <button class="nav-link" data-page="admin">Panel Admin</button>
+      </nav>
+
+      <div id="user-badge" class="user-badge">
+        <strong id="user-name">Pengurus</strong>
+        <span id="user-meta">NIM • Divisi</span>
+        <button id="logout-btn" type="button" class="btn-outline-sm">Keluar</button>
+      </div>
+    </header>
+
+    <main id="page-container" class="page-container"></main>
+  </div>
+
+  <script src="code.js"></script>
+</body>
+</html>
