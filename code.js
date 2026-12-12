@@ -1,4 +1,4 @@
-const API_URL = "https://script.google.com/macros/s/AKfycbzyyPv3gFad2BJWlZ4WVCDj03mcdLGK8sBsPB7UiT_V-BIczIpAft1i4IZdFLM8H6h1aA/exec";
+const API_URL = "https://script.google.com/macros/s/AKfycbzsnyh--oQBiCQG0NSWyaFIhR6K52zF14_xrsKPeGMr60pkIRd2cs-LWLlCeGEUBqZNTw/exec";
 const DIVISIONS = ["BPH", "KAPM", "KPSDM", "Medinfo"];
 
 const state = {
