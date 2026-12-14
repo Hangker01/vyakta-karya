@@ -81,13 +81,15 @@ logoutBtn.addEventListener("click", () => {
 });
 
 menuToggle.addEventListener("click", () => {
-  mainNav.classList.toggle("open");
+  const isOpen = mainNav.classList.toggle("open");
+  menuToggle.setAttribute("aria-expanded", String(isOpen));
 });
 
 navButtons.forEach((btn) => {
   btn.addEventListener("click", () => {
     setActiveNav(btn.dataset.page);
     mainNav.classList.remove("open");
+    menuToggle.setAttribute("aria-expanded", "false");
     renderPage(btn.dataset.page);
   });
 });
@@ -162,6 +164,7 @@ function renderPage(page) {
   }
 }
 
+// Halaman 1: Dashboard
 function renderDashboardPage() {
   const agendaHtml = state.dashboardData.agenda.length
     ? state.dashboardData.agenda
@@ -212,6 +215,7 @@ function renderDashboardPage() {
   `;
 }
 
+// Halaman 2: Presensi & Rapat (Berbasis QR)
 function renderPresensiPage() {
   const riwayatRows = state.portalData.presensi.length
     ? state.portalData.presensi
@@ -294,6 +298,7 @@ function renderPresensiPage() {
   });
 }
 
+// Halaman 3: Arsip & LPJ
 function renderArsipPage() {
   const filter = state.activeDivisionFilter;
   const filteredDocs =
@@ -350,6 +355,7 @@ function renderArsipPage() {
   });
 }
 
+// Halaman 4: Tugas Divisi
 function renderTugasPage() {
   const filter = state.activeDivisionFilter;
   const filteredTasks =
@@ -467,6 +473,7 @@ function renderTugasPage() {
   });
 }
 
+// Halaman 5: Game Ludo
 function renderLudoPage() {
   const activeTurnDiv = DIVISIONS[state.ludoTurnIndex % DIVISIONS.length];
 
@@ -574,6 +581,7 @@ function renderLudoPage() {
   });
 }
 
+// Halaman 6: Panel Admin
 function renderAdminPage() {
   const divisionOptions = DIVISIONS.map((d) => `<option value="${d}">${d}</option>`).join("");
   const todayStr = new Date().toISOString().slice(0, 10);
