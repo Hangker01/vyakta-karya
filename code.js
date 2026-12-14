@@ -1,20 +1,59 @@
 const API_URL = "https://script.google.com/macros/s/AKfycbzsnyh--oQBiCQG0NSWyaFIhR6K52zF14_xrsKPeGMr60pkIRd2cs-LWLlCeGEUBqZNTw/exec";
 const DIVISIONS = ["BPH", "KAPM", "KPSDM", "Medinfo"];
 
+// Lintasan luar 52 petak (baris & kolom 1-based pada grid 15x15, searah jarum jam)
+const MAIN_TRACK_52 = [
+  [7, 2], [7, 3], [7, 4], [7, 5], [7, 6],   // 0..4 (keluar dari start BPH di [7,2])
+  [6, 7], [5, 7], [4, 7], [3, 7], [2, 7], [1, 7], // 5..10
+  [1, 8], [1, 9],                            // 11..12 (belok ke jalur KAPM)
+  [2, 9], [3, 9], [4, 9], [5, 9], [6, 9],   // 13..17 (start KAPM di [2,9] -> indeks 13)
+  [7, 10], [7, 11], [7, 12], [7, 13], [7, 14], [7, 15], // 18..23
+  [8, 15], [9, 15],                          // 24..25
+  [9, 14], [9, 13], [9, 12], [9, 11], [9, 10], // 26..30 (start KPSDM di [9,14] -> indeks 26)
+  [10, 9], [11, 9], [12, 9], [13, 9], [14, 9], [15, 9], // 31..36
+  [15, 8], [15, 7],                          // 37..38
+  [14, 7], [13, 7], [12, 7], [11, 7], [10, 7], // 39..43 (start Medinfo di [14,7] -> indeks 39)
+  [9, 6], [9, 5], [9, 4], [9, 3], [9, 2], [9, 1], // 44..49
+  [8, 1], [7, 1]                             // 50..51 (masuk ke home stretch BPH)
+];
+
+// Jalur akhir (home stretch) 6 langkah menuju kotak tengah [8,8] untuk tiap bidang
+const HOME_STRETCH_6 = {
+  BPH: [[8, 2], [8, 3], [8, 4], [8, 5], [8, 6], [8, 7]],
+  KAPM: [[2, 8], [3, 8], [4, 8], [5, 8], [6, 8], [7, 8]],
+  KPSDM: [[8, 14], [8, 13], [8, 12], [8, 11], [8, 10], [8, 9]],
+  Medinfo: [[14, 8], [13, 8], [12, 8], [11, 8], [10, 8], [9, 8]]
+};
+
+const START_INDEX = {
+  BPH: 0,
+  KAPM: 13,
+  KPSDM: 26,
+  Medinfo: 39
+};
+
+// step = -1 berarti di kandang (yard); 0..50 = jalur utama; 51..56 = home stretch; 57 = finish
+const FINISH_STEP = 57;
+
+function createInitialPawns() {
+  const pawns = {};
+  DIVISIONS.forEach((div) => {
+    pawns[div] = [-1, -1, -1, -1];
+  });
+  return pawns;
+}
+
 const state = {
   user: null,
   currentPage: "dashboard",
   activeDivisionFilter: "Semua",
   ludoMode: "Pass & Play",
   ludoRoomCode: "VK-ROOM-01",
-  ludoDice: 1,
+  ludoDice: null,
+  ludoHasRolled: false,
   ludoTurnIndex: 0,
-  ludoPositions: {
-    BPH: 0,
-    KAPM: 0,
-    KPSDM: 0,
-    Medinfo: 0
-  },
+  ludoPawns: createInitialPawns(),
+  ludoMessage: "Pilih bidang atau klik Lempar Dadu untuk mulai bermain.",
   dashboardData: {
     agenda: [],
     pengumuman: []
@@ -469,57 +508,202 @@ function renderTugasPage() {
   });
 }
 
+// Konversi step bidak (-1..57) ke koordinat grid 15x15 atau yard
+function getPawnCoord(division, step) {
+  if (step < 0) return null; // di kandang (yard)
+  if (step >= FINISH_STEP) return [8, 8]; // kotak tengah finish
+  if (step >= 51) {
+    return HOME_STRETCH_6[division][step - 51];
+  }
+  const trackIdx = (START_INDEX[division] + step) % 52;
+  return MAIN_TRACK_52[trackIdx];
+}
+
+function canPawnMove(step, dice) {
+  if (dice === null || dice === undefined) return false;
+  if (step === FINISH_STEP) return false;
+  if (step < 0) return dice === 6;
+  return step + dice <= FINISH_STEP;
+}
+
+function getMovablePawnIndices(division, dice) {
+  const list = state.ludoPawns[division] || [];
+  const movable = [];
+  list.forEach((step, idx) => {
+    if (canPawnMove(step, dice)) movable.push(idx);
+  });
+  return movable;
+}
+
+function advanceTurn() {
+  state.ludoTurnIndex = (state.ludoTurnIndex + 1) % DIVISIONS.length;
+  state.ludoHasRolled = false;
+  state.ludoDice = null;
+}
+
+function movePawn(division, pawnIndex) {
+  const dice = state.ludoDice;
+  const currentStep = state.ludoPawns[division][pawnIndex];
+  if (!state.ludoHasRolled || !canPawnMove(currentStep, dice)) return;
+
+  let nextStep;
+  if (currentStep < 0 && dice === 6) {
+    nextStep = 0;
+  } else {
+    nextStep = currentStep + dice;
+  }
+
+  state.ludoPawns[division][pawnIndex] = nextStep;
+
+  let capturedNote = "";
+  if (nextStep >= 0 && nextStep < 51) {
+    const myTrackIdx = (START_INDEX[division] + nextStep) % 52;
+    DIVISIONS.forEach((otherDiv) => {
+      if (otherDiv === division) return;
+      state.ludoPawns[otherDiv].forEach((otherStep, oIdx) => {
+        if (otherStep >= 0 && otherStep < 51) {
+          const otherTrackIdx = (START_INDEX[otherDiv] + otherStep) % 52;
+          if (otherTrackIdx === myTrackIdx) {
+            state.ludoPawns[otherDiv][oIdx] = -1;
+            capturedNote = ` • Bidak ${otherDiv} #${oIdx + 1} terkena tangkap!`;
+          }
+        }
+      });
+    });
+  }
+
+  const finishedCount = state.ludoPawns[division].filter((s) => s === FINISH_STEP).length;
+  if (finishedCount === 4) {
+    state.ludoMessage = `Selamat! Semua bidak ${division} sudah sampai finish!${capturedNote}`;
+    advanceTurn();
+    renderLudoPage();
+    return;
+  }
+
+  state.ludoMessage = `${division} pion #${pawnIndex + 1} melangkah (${dice}).${capturedNote}`;
+
+  if (dice === 6) {
+    state.ludoHasRolled = false;
+    state.ludoDice = null;
+    state.ludoMessage += ` Dapat dadu 6 — ${division} lempar dadu lagi!`;
+  } else {
+    advanceTurn();
+  }
+
+  renderLudoPage();
+}
+
 function renderLudoPage() {
   const activeTurnDiv = DIVISIONS[state.ludoTurnIndex % DIVISIONS.length];
-  const totalTiles = 28;
+  const movableIndices = state.ludoHasRolled ? getMovablePawnIndices(activeTurnDiv, state.ludoDice) : [];
+  const divSlug = {
+    BPH: "bph",
+    KAPM: "kapm",
+    KPSDM: "kpsdm",
+    Medinfo: "medinfo"
+  };
 
-  const trackCoords = [
-    [1, 1], [1, 2], [1, 3], [1, 4], [1, 5], [1, 6], [1, 7],
-    [2, 7], [3, 7], [4, 7], [5, 7], [6, 7], [7, 7],
-    [7, 6], [7, 5], [7, 4], [7, 3], [7, 2], [7, 1],
-    [6, 1], [5, 1], [4, 1], [3, 1], [2, 1],
-    [2, 2], [2, 6], [6, 6], [6, 2]
+  // Peta koordinat "r-c" -> daftar bidak/pion yang berada di kotak jalur tersebut
+  const sqPawnsMap = {};
+  DIVISIONS.forEach((div) => {
+    state.ludoPawns[div].forEach((step, pIdx) => {
+      const coord = getPawnCoord(div, step);
+      if (!coord) return;
+      const key = `${coord[0]}-${coord[1]}`;
+      if (!sqPawnsMap[key]) sqPawnsMap[key] = [];
+      sqPawnsMap[key].push({
+        div,
+        pIdx,
+        isMovable: div === activeTurnDiv && movableIndices.includes(pIdx)
+      });
+    });
+  });
+
+  // Kotak jalur utama & home stretch (kecuali yard 6x6 dan tengah 3x3)
+  const trackCellsHtml = [];
+  for (let r = 1; r <= 15; r++) {
+    for (let c = 1; c <= 15; c++) {
+      const inTopLeftYard = r <= 6 && c <= 6;
+      const inTopRightYard = r <= 6 && c >= 10;
+      const inBottomLeftYard = r >= 10 && c <= 6;
+      const inBottomRightYard = r >= 10 && c >= 10;
+      const inCenterHub = r >= 7 && r <= 9 && c >= 7 && c <= 9;
+
+      if (inTopLeftYard || inTopRightYard || inBottomLeftYard || inBottomRightYard || inCenterHub) {
+        continue;
+      }
+
+      let extraClass = "";
+      if (r === 7 && c === 2) extraClass = "start-bph";
+      else if (r === 2 && c === 9) extraClass = "start-kapm";
+      else if (r === 9 && c === 14) extraClass = "start-kpsdm";
+      else if (r === 14 && c === 7) extraClass = "start-medinfo";
+      else if (r === 8 && c >= 2 && c <= 7) extraClass = "home-bph";
+      else if (c === 8 && r >= 2 && r <= 7) extraClass = "home-kapm";
+      else if (r === 8 && c >= 9 && c <= 14) extraClass = "home-kpsdm";
+      else if (c === 8 && r >= 9 && r <= 14) extraClass = "home-medinfo";
+
+      const key = `${r}-${c}`;
+      const occupants = sqPawnsMap[key] || [];
+      const pawnsHtml = occupants
+        .map(
+          (occ) => `
+            <button
+              type="button"
+              class="ludo-pawn ${divSlug[occ.div]} ${occ.isMovable ? "movable" : ""}"
+              data-move-div="${occ.div}"
+              data-move-pawn="${occ.pIdx}"
+              title="${occ.div} Pion #${occ.pIdx + 1}"
+            >${occ.pIdx + 1}</button>
+          `
+        )
+        .join("");
+
+      trackCellsHtml.push(`
+        <div class="ludo-sq ${extraClass}" style="grid-row: ${r}; grid-column: ${c};">
+          ${pawnsHtml}
+        </div>
+      `);
+    }
+  }
+
+  // Render 4 kandang (yard) masing-masing 4 pion
+  const yardDivisions = [
+    { div: "BPH", cls: "bph" },
+    { div: "KAPM", cls: "kapm" },
+    { div: "Medinfo", cls: "medinfo" },
+    { div: "KPSDM", cls: "kpsdm" }
   ];
 
-  const tilesHtml = trackCoords
-    .map(([r, c], idx) => {
-      const tokensHere = DIVISIONS.filter((div) => state.ludoPositions[div] === idx);
-      const tokenLabels = tokensHere
-        .map((div) => (div === "Medinfo" ? "MD" : div))
-        .join(",");
+  const yardsHtml = yardDivisions
+    .map(({ div, cls }) => {
+      const tokensInYard = state.ludoPawns[div]
+        .map((step, pIdx) => {
+          if (step !== -1) return "";
+          const isMovable = div === activeTurnDiv && movableIndices.includes(pIdx);
+          return `
+            <button
+              type="button"
+              class="ludo-pawn ${cls} ${isMovable ? "movable" : ""}"
+              style="width: 28px; height: 28px; font-size: 0.75rem;"
+              data-move-div="${div}"
+              data-move-pawn="${pIdx}"
+              title="${div} Pion #${pIdx + 1}"
+            >${pIdx + 1}</button>
+          `;
+        })
+        .join("");
+
+      const finishedCount = state.ludoPawns[div].filter((s) => s === FINISH_STEP).length;
+
       return `
-        <div
-          class="ludo-tile ${tokensHere.length ? "has-token" : ""}"
-          style="grid-row: ${r}; grid-column: ${c};"
-          title="Petak ${idx}"
-        >
-          <span>${idx}</span>
-          <span>${tokenLabels || ""}</span>
+        <div class="ludo-yard ${cls}">
+          <div class="ludo-yard-label">${div} • Finish ${finishedCount}/4</div>
+          ${tokensInYard || '<span style="grid-column: 1 / -1; font-size: 0.72rem;">Semua pion keluar kandang</span>'}
         </div>
       `;
     })
     .join("");
-
-  const baseClassMap = {
-    BPH: "ludo-base-bph",
-    KAPM: "ludo-base-kapm",
-    KPSDM: "ludo-base-kpsdm",
-    Medinfo: "ludo-base-medinfo"
-  };
-
-  const baseCardsHtml = DIVISIONS.map((div) => {
-    const pos = state.ludoPositions[div] ?? 0;
-    const isTurn = div === activeTurnDiv;
-    return `
-      <div
-        class="ludo-base-card ${baseClassMap[div]}"
-        style="border-width: ${isTurn ? "2px" : "1px"}; border-color: ${isTurn ? "var(--navy-deep)" : "var(--border-warm)"};"
-      >
-        <div>${div} ${isTurn ? "• Giliran" : ""}</div>
-        <div>Posisi: Petak ${pos}</div>
-      </div>
-    `;
-  }).join("");
 
   const klasemenRows = DIVISIONS.map((div) => {
     const found = (state.portalData.ludo || []).find(
@@ -538,22 +722,24 @@ function renderLudoPage() {
   pageContainer.innerHTML = `
     <div class="card">
       <h2>Game Ludo • Kabinet Vyakta Karya</h2>
-      <p>
-        Mode aktif: <strong>${state.ludoMode}</strong> •
-        Kode Room: <strong>${state.ludoRoomCode}</strong> •
-        Giliran: <strong>${activeTurnDiv}</strong> •
-        Dadu terakhir: <strong>${state.ludoDice}</strong>
-      </p>
+
+      <div class="ludo-status-strip">
+        <span class="ludo-pill">Mode: ${state.ludoMode}</span>
+        <span class="ludo-pill">Room: ${state.ludoRoomCode}</span>
+        <span class="ludo-pill">Giliran: ${activeTurnDiv}</span>
+        <span class="ludo-pill">Dadu: ${state.ludoDice ?? "-"}</span>
+      </div>
 
       <div class="ludo-layout">
-        <div class="ludo-track-grid" aria-label="Papan Ludo Persegi 1:1">
-          ${tilesHtml}
-          <div class="ludo-center-hub">
-            ${baseCardsHtml}
+        <div class="ludo-board-15" aria-label="Papan Ludo 15x15">
+          ${yardsHtml}
+          <div class="ludo-home-triangle">
+            <div class="ludo-home-badge">VYAKTA<br />FINISH</div>
           </div>
+          ${trackCellsHtml.join("")}
         </div>
 
-        <div>
+        <div class="ludo-control-panel">
           <label for="ludo-mode-select">Mode Permainan</label>
           <select id="ludo-mode-select">
             <option value="Pass & Play" ${state.ludoMode === "Pass & Play" ? "selected" : ""}>Satu Layar (Pass &amp; Play)</option>
@@ -563,8 +749,17 @@ function renderLudoPage() {
           <label for="ludo-room-input">Kode Room Multi-Perangkat</label>
           <input id="ludo-room-input" type="text" value="${state.ludoRoomCode}" />
 
-          <button id="roll-dice-btn" type="button" class="btn-navy">Lempar Dadu (${activeTurnDiv})</button>
-          <button id="reset-ludo-btn" type="button" class="btn-warm">Reset Posisi Papan</button>
+          <div>
+            <button
+              id="roll-dice-btn"
+              type="button"
+              class="btn-navy"
+              ${state.ludoHasRolled ? "disabled" : ""}
+            >Lempar Dadu (${activeTurnDiv})</button>
+            <button id="reset-ludo-btn" type="button" class="btn-warm">Reset Papan</button>
+          </div>
+
+          <div class="ludo-log-box" role="status">${state.ludoMessage}</div>
 
           <h3 style="margin-top: 20px;">Klasemen Ludo Antar-Bidang</h3>
           <div class="table-wrap">
@@ -595,18 +790,48 @@ function renderLudoPage() {
   });
 
   document.getElementById("roll-dice-btn").addEventListener("click", () => {
+    if (state.ludoHasRolled) return;
     const rolled = Math.floor(Math.random() * 6) + 1;
     state.ludoDice = rolled;
-    state.ludoPositions[activeTurnDiv] = (state.ludoPositions[activeTurnDiv] + rolled) % totalTiles;
-    state.ludoTurnIndex += 1;
+    state.ludoHasRolled = true;
+
+    const movable = getMovablePawnIndices(activeTurnDiv, rolled);
+    if (movable.length === 0) {
+      state.ludoMessage = `${activeTurnDiv} melempar dadu ${rolled}, tetapi tidak ada pion yang bisa jalan. Giliran lanjut.`;
+      renderLudoPage();
+      setTimeout(() => {
+        advanceTurn();
+        renderLudoPage();
+      }, 850);
+      return;
+    }
+
+    if (movable.length === 1) {
+      movePawn(activeTurnDiv, movable[0]);
+      return;
+    }
+
+    state.ludoMessage = `${activeTurnDiv} mendapat dadu ${rolled}. Klik pion yang berbingkai tebal untuk melangkah.`;
     renderLudoPage();
   });
 
   document.getElementById("reset-ludo-btn").addEventListener("click", () => {
-    state.ludoDice = 1;
+    state.ludoDice = null;
+    state.ludoHasRolled = false;
     state.ludoTurnIndex = 0;
-    state.ludoPositions = { BPH: 0, KAPM: 0, KPSDM: 0, Medinfo: 0 };
+    state.ludoPawns = createInitialPawns();
+    state.ludoMessage = "Papan Ludo telah direset ke posisi awal.";
     renderLudoPage();
+  });
+
+  pageContainer.querySelectorAll(".ludo-pawn[data-move-div]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const div = btn.dataset.moveDiv;
+      const pIdx = Number(btn.dataset.movePawn);
+      if (div === activeTurnDiv && state.ludoHasRolled && movableIndices.includes(pIdx)) {
+        movePawn(div, pIdx);
+      }
+    });
   });
 }
 
