@@ -8,20 +8,35 @@
 </head>
 <body>
   <!-- Halaman Login -->
-  <section id="login-view" class="login-wrapper">
+  <section id="login-view" class="login-wrapper" aria-label="Halaman Login Pengurus">
     <div class="login-card">
       <h1>KABINET VYAKTA KARYA</h1>
       <p class="subtitle">Portal Internal Pengurus • BPH • KAPM • KPSDM • Medinfo</p>
 
       <form id="login-form">
         <label for="login-nim">NIM (Nomor Induk Mahasiswa)</label>
-        <input id="login-nim" type="text" placeholder="Masukkan NIM Anda" required />
+        <input
+          id="login-nim"
+          name="nim"
+          type="text"
+          autocomplete="username"
+          placeholder="Masukkan NIM Anda"
+          required
+        />
 
         <label for="login-password">Kata Sandi</label>
-        <input id="login-password" type="password" placeholder="Masukkan kata sandi" required />
+        <input
+          id="login-password"
+          name="password"
+          type="password"
+          autocomplete="current-password"
+          placeholder="Masukkan kata sandi"
+          required
+        />
 
         <button type="submit" class="btn-navy full-width">Masuk</button>
       </form>
+
       <p id="login-status" class="helper-text" aria-live="polite"></p>
     </div>
   </section>
@@ -34,15 +49,23 @@
         <span class="brand-tagline">Manifestasi Kreativitas, Wujud Nyata Karya</span>
       </div>
 
-      <button id="menu-toggle" class="menu-toggle" aria-label="Buka menu">☰</button>
+      <button
+        id="menu-toggle"
+        type="button"
+        class="menu-toggle"
+        aria-label="Buka atau tutup menu navigasi"
+        aria-expanded="false"
+      >
+        ☰
+      </button>
 
-      <nav id="main-nav" class="main-nav">
-        <button class="nav-link active" data-page="dashboard">Dashboard</button>
-        <button class="nav-link" data-page="presensi">Presensi &amp; Rapat</button>
-        <button class="nav-link" data-page="arsip">Arsip &amp; LPJ</button>
-        <button class="nav-link" data-page="tugas">Tugas Divisi</button>
-        <button class="nav-link" data-page="ludo">Game Ludo</button>
-        <button class="nav-link" data-page="admin">Panel Admin</button>
+      <nav id="main-nav" class="main-nav" aria-label="Navigasi Utama Portal">
+        <button type="button" class="nav-link active" data-page="dashboard">Dashboard</button>
+        <button type="button" class="nav-link" data-page="presensi">Presensi &amp; Rapat</button>
+        <button type="button" class="nav-link" data-page="arsip">Arsip &amp; LPJ</button>
+        <button type="button" class="nav-link" data-page="tugas">Tugas Divisi</button>
+        <button type="button" class="nav-link" data-page="ludo">Game Ludo</button>
+        <button type="button" class="nav-link" data-page="admin">Panel Admin</button>
       </nav>
 
       <div id="user-badge" class="user-badge">
@@ -52,7 +75,7 @@
       </div>
     </header>
 
-    <main id="page-container" class="page-container"></main>
+    <main id="page-container" class="page-container" aria-live="polite"></main>
   </div>
 
   <script src="code.js"></script>
