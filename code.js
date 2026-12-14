@@ -164,7 +164,6 @@ function renderPage(page) {
   }
 }
 
-// Halaman 1: Dashboard
 function renderDashboardPage() {
   const agendaHtml = state.dashboardData.agenda.length
     ? state.dashboardData.agenda
@@ -215,7 +214,6 @@ function renderDashboardPage() {
   `;
 }
 
-// Halaman 2: Presensi & Rapat (Berbasis QR)
 function renderPresensiPage() {
   const riwayatRows = state.portalData.presensi.length
     ? state.portalData.presensi
@@ -277,7 +275,7 @@ function renderPresensiPage() {
       state.user.nim,
       state.user.nama,
       state.user.divisi,
-      new Date().toLocaleString("id-ID"),
+      new Date().toLocaleString("id-ID", { hour12: false }),
       "QR"
     ];
 
@@ -298,7 +296,6 @@ function renderPresensiPage() {
   });
 }
 
-// Halaman 3: Arsip & LPJ
 function renderArsipPage() {
   const filter = state.activeDivisionFilter;
   const filteredDocs =
@@ -355,7 +352,6 @@ function renderArsipPage() {
   });
 }
 
-// Halaman 4: Tugas Divisi
 function renderTugasPage() {
   const filter = state.activeDivisionFilter;
   const filteredTasks =
@@ -473,33 +469,71 @@ function renderTugasPage() {
   });
 }
 
-// Halaman 5: Game Ludo
 function renderLudoPage() {
   const activeTurnDiv = DIVISIONS[state.ludoTurnIndex % DIVISIONS.length];
+  const totalTiles = 28;
 
-  const klasemenRows = state.portalData.ludo.length
-    ? state.portalData.ludo
-        .map(
-          (k) => `
-            <tr>
-              <td>${k.divisi || "-"}</td>
-              <td>${k.menang ?? 0}</td>
-              <td>${k.main ?? 0}</td>
-              <td>${k.poin ?? 0}</td>
-            </tr>
-          `
-        )
-        .join("")
-    : DIVISIONS.map(
-        (div) => `
-          <tr>
-            <td>${div}</td>
-            <td>0</td>
-            <td>0</td>
-            <td>0</td>
-          </tr>
-        `
-      ).join("");
+  const trackCoords = [
+    [1, 1], [1, 2], [1, 3], [1, 4], [1, 5], [1, 6], [1, 7],
+    [2, 7], [3, 7], [4, 7], [5, 7], [6, 7], [7, 7],
+    [7, 6], [7, 5], [7, 4], [7, 3], [7, 2], [7, 1],
+    [6, 1], [5, 1], [4, 1], [3, 1], [2, 1],
+    [2, 2], [2, 6], [6, 6], [6, 2]
+  ];
+
+  const tilesHtml = trackCoords
+    .map(([r, c], idx) => {
+      const tokensHere = DIVISIONS.filter((div) => state.ludoPositions[div] === idx);
+      const tokenLabels = tokensHere
+        .map((div) => (div === "Medinfo" ? "MD" : div))
+        .join(",");
+      return `
+        <div
+          class="ludo-tile ${tokensHere.length ? "has-token" : ""}"
+          style="grid-row: ${r}; grid-column: ${c};"
+          title="Petak ${idx}"
+        >
+          <span>${idx}</span>
+          <span>${tokenLabels || ""}</span>
+        </div>
+      `;
+    })
+    .join("");
+
+  const baseClassMap = {
+    BPH: "ludo-base-bph",
+    KAPM: "ludo-base-kapm",
+    KPSDM: "ludo-base-kpsdm",
+    Medinfo: "ludo-base-medinfo"
+  };
+
+  const baseCardsHtml = DIVISIONS.map((div) => {
+    const pos = state.ludoPositions[div] ?? 0;
+    const isTurn = div === activeTurnDiv;
+    return `
+      <div
+        class="ludo-base-card ${baseClassMap[div]}"
+        style="border-width: ${isTurn ? "2px" : "1px"}; border-color: ${isTurn ? "var(--navy-deep)" : "var(--border-warm)"};"
+      >
+        <div>${div} ${isTurn ? "• Giliran" : ""}</div>
+        <div>Posisi: Petak ${pos}</div>
+      </div>
+    `;
+  }).join("");
+
+  const klasemenRows = DIVISIONS.map((div) => {
+    const found = (state.portalData.ludo || []).find(
+      (k) => String(k.divisi || "").trim().toLowerCase() === div.toLowerCase()
+    );
+    return `
+      <tr>
+        <td>${div}</td>
+        <td>${found && found.menang !== "" ? (found.menang ?? 0) : 0}</td>
+        <td>${found && found.main !== "" ? (found.main ?? 0) : 0}</td>
+        <td>${found && found.poin !== "" ? (found.poin ?? 0) : 0}</td>
+      </tr>
+    `;
+  }).join("");
 
   pageContainer.innerHTML = `
     <div class="card">
@@ -512,16 +546,11 @@ function renderLudoPage() {
       </p>
 
       <div class="ludo-layout">
-        <div class="ludo-board-square" aria-label="Papan Ludo Persegi 1:1">
-          <div class="ludo-cell ludo-home-bph">BPH<br />Petak ${state.ludoPositions.BPH}</div>
-          <div class="ludo-cell">Jalur Atas</div>
-          <div class="ludo-cell ludo-home-kapm">KAPM<br />Petak ${state.ludoPositions.KAPM}</div>
-          <div class="ludo-cell">Jalur Kiri</div>
-          <div class="ludo-cell ludo-center">VYAKTA<br />KARYA</div>
-          <div class="ludo-cell">Jalur Kanan</div>
-          <div class="ludo-cell ludo-home-kpsdm">KPSDM<br />Petak ${state.ludoPositions.KPSDM}</div>
-          <div class="ludo-cell">Jalur Bawah</div>
-          <div class="ludo-cell ludo-home-medinfo">Medinfo<br />Petak ${state.ludoPositions.Medinfo}</div>
+        <div class="ludo-track-grid" aria-label="Papan Ludo Persegi 1:1">
+          ${tilesHtml}
+          <div class="ludo-center-hub">
+            ${baseCardsHtml}
+          </div>
         </div>
 
         <div>
@@ -568,7 +597,7 @@ function renderLudoPage() {
   document.getElementById("roll-dice-btn").addEventListener("click", () => {
     const rolled = Math.floor(Math.random() * 6) + 1;
     state.ludoDice = rolled;
-    state.ludoPositions[activeTurnDiv] = (state.ludoPositions[activeTurnDiv] + rolled) % 28;
+    state.ludoPositions[activeTurnDiv] = (state.ludoPositions[activeTurnDiv] + rolled) % totalTiles;
     state.ludoTurnIndex += 1;
     renderLudoPage();
   });
@@ -581,7 +610,6 @@ function renderLudoPage() {
   });
 }
 
-// Halaman 6: Panel Admin
 function renderAdminPage() {
   const divisionOptions = DIVISIONS.map((d) => `<option value="${d}">${d}</option>`).join("");
   const todayStr = new Date().toISOString().slice(0, 10);
@@ -605,7 +633,7 @@ function renderAdminPage() {
         </select>
 
         <label for="ag-tanggal">Tanggal &amp; Waktu</label>
-        <input id="ag-tanggal" type="text" placeholder="Contoh: Sabtu, 19 Des 2026 • 14:00 WIB" required />
+        <input id="ag-tanggal" type="text" placeholder="Contoh: Sabtu, 19 Des 2026 • 14:00" required />
 
         <label for="ag-lokasi">Lokasi Acara</label>
         <input id="ag-lokasi" type="text" placeholder="Contoh: Sekretariat HIMA" required />
